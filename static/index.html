@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Urban Asset Detection — eGov DIGIT</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0f172a;--surface:#1e293b;--surface2:#334155;
+    --accent:#38bdf8;--accent2:#818cf8;--green:#4ade80;
+    --text:#f1f5f9;--muted:#94a3b8;--border:#475569;
+    --red:#f87171;--yellow:#fbbf24;--orange:#fb923c;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
+
+  /* ── Header ── */
+  header{
+    background:linear-gradient(135deg,#1e3a5f 0%,#1a1a2e 100%);
+    border-bottom:1px solid var(--border);padding:14px 28px;
+    display:flex;align-items:center;gap:14px;
+  }
+  header svg{flex-shrink:0}
+  header h1{font-size:1.25rem;font-weight:700;letter-spacing:-.01em}
+  header p{font-size:.78rem;color:var(--muted);margin-top:2px}
+  .badge{
+    margin-left:auto;background:#0ea5e9;color:#fff;
+    font-size:.7rem;font-weight:600;padding:3px 10px;border-radius:20px;letter-spacing:.05em
+  }
+
+  /* ── Layout ── */
+  .layout{display:grid;grid-template-columns:320px 1fr;gap:0;height:calc(100vh - 65px)}
+
+  /* ── Sidebar ── */
+  .sidebar{
+    background:var(--surface);border-right:1px solid var(--border);
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .sidebar-inner{padding:18px;overflow-y:auto;flex:1}
+  .section-title{
+    font-size:.7rem;font-weight:700;letter-spacing:.1em;
+    color:var(--muted);text-transform:uppercase;margin-bottom:10px;
+  }
+
+  /* Upload zone */
+  .upload-zone{
+    border:2px dashed var(--border);border-radius:12px;
+    padding:28px 16px;text-align:center;cursor:pointer;
+    transition:border-color .2s,background .2s;margin-bottom:18px;
+  }
+  .upload-zone:hover,.upload-zone.drag{border-color:var(--accent);background:rgba(56,189,248,.07)}
+  .upload-zone svg{display:block;margin:0 auto 10px;opacity:.6}
+  .upload-zone p{font-size:.82rem;color:var(--muted);line-height:1.5}
+  .upload-zone strong{color:var(--accent);cursor:pointer}
+  #file-input{display:none}
+
+  /* GSD control */
+  .control-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .control-row label{font-size:.82rem;color:var(--muted)}
+  .control-row input[type=range]{width:120px;accent-color:var(--accent)}
+  #gsd-val{font-size:.82rem;color:var(--accent);font-weight:600;min-width:36px;text-align:right}
+
+  /* Detect button */
+  #detect-btn{
+    width:100%;padding:11px;background:linear-gradient(90deg,#0ea5e9,#6366f1);
+    border:none;border-radius:8px;color:#fff;font-size:.9rem;font-weight:700;
+    cursor:pointer;transition:opacity .2s,transform .1s;
+  }
+  #detect-btn:hover:not(:disabled){opacity:.9;transform:translateY(-1px)}
+  #detect-btn:disabled{opacity:.45;cursor:not-allowed}
+  #detect-btn.loading{animation:pulse 1.2s infinite}
+  @keyframes pulse{0%,100%{opacity:.6}50%{opacity:1}}
+
+  /* Status */
+  #status{
+    margin-top:10px;font-size:.78rem;text-align:center;
+    color:var(--muted);min-height:20px;
+  }
+  #status.err{color:var(--red)}
+  #status.ok{color:var(--green)}
+
+  /* Legend */
+  .legend{margin-top:20px}
+  .legend-item{display:flex;align-items:center;gap:8px;font-size:.78rem;padding:3px 0;color:var(--muted)}
+  .legend-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+
+  /* Summary panel */
+  .summary{margin-top:20px}
+  .summary-card{
+    background:var(--surface2);border-radius:8px;padding:10px 12px;
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:8px;border-left:3px solid var(--accent);
+  }
+  .summary-card .lbl{font-size:.8rem;font-weight:600}
+  .summary-card .stats{font-size:.75rem;color:var(--muted);margin-top:2px}
+  .summary-card .cnt{
+    font-size:1.4rem;font-weight:800;color:var(--accent);line-height:1
+  }
+  .no-results{font-size:.8rem;color:var(--muted);text-align:center;padding:20px 0}
+
+  /* ── Main canvas area ── */
+  .main{
+    display:flex;flex-direction:column;overflow:hidden;
+    background:linear-gradient(135deg,#0c1222 0%,#0f172a 100%);
+  }
+  .canvas-wrap{
+    flex:1;display:flex;align-items:center;justify-content:center;
+    overflow:auto;padding:20px;
+  }
+  #canvas-container{position:relative;display:inline-block;line-height:0}
+  #result-img{
+    max-width:100%;max-height:calc(100vh - 130px);
+    border-radius:10px;border:1px solid var(--border);
+    display:block;
+  }
+  #placeholder{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;color:var(--muted);text-align:center;
+    width:600px;max-width:100%;height:400px;
+    border:2px dashed var(--border);border-radius:16px;
+  }
+  #placeholder svg{opacity:.3}
+  #placeholder p{font-size:.9rem;max-width:260px;line-height:1.6}
+
+  /* Bottom toolbar */
+  .toolbar{
+    background:var(--surface);border-top:1px solid var(--border);
+    padding:10px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  }
+  .tool-stat{font-size:.78rem;color:var(--muted)}
+  .tool-stat strong{color:var(--text)}
+  #download-btn{
+    margin-left:auto;padding:7px 16px;background:var(--surface2);
+    border:1px solid var(--border);border-radius:6px;
+    color:var(--text);font-size:.78rem;cursor:pointer;display:none;
+  }
+  #download-btn:hover{background:var(--border)}
+
+  /* Scrollbar */
+  ::-webkit-scrollbar{width:6px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+
+<header>
+  <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+    <rect width="36" height="36" rx="8" fill="#0ea5e9" opacity=".15"/>
+    <path d="M8 26 L8 14 L18 8 L28 14 L28 26 Z" stroke="#38bdf8" stroke-width="2" fill="none"/>
+    <rect x="14" y="18" width="8" height="8" fill="#38bdf8" opacity=".7" rx="1"/>
+    <circle cx="26" cy="12" r="4" fill="#4ade80" opacity=".8"/>
+    <path d="M23 12 Q25 10 27 12" stroke="#fff" stroke-width="1.2" fill="none"/>
+  </svg>
+  <div>
+    <h1>Urban Asset Detection</h1>
+    <p>eGov Foundation · DIGIT Urban Governance Platform</p>
+  </div>
+  <span class="badge">AI POWERED</span>
+</header>
+
+<div class="layout">
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+    <div class="sidebar-inner">
+
+      <p class="section-title">Upload Image</p>
+      <div class="upload-zone" id="drop-zone">
+        <svg width="40" height="40" fill="none" viewBox="0 0 24 24" stroke="#94a3b8" stroke-width="1.5">
+          <path stroke-linecap="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+        </svg>
+        <p>Drag & drop your aerial / satellite image here or <strong onclick="document.getElementById('file-input').click()">browse</strong></p>
+        <p style="margin-top:6px;font-size:.72rem">JPEG · PNG · BMP · TIFF &nbsp;|&nbsp; Max 50 MB</p>
+        <input type="file" id="file-input" accept="image/*"/>
+      </div>
+
+      <div class="control-row">
+        <label>GSD (m/pixel)</label>
+        <input type="range" id="gsd" min="0.05" max="15" step="0.05" value="0.5"
+               oninput="document.getElementById('gsd-val').textContent=parseFloat(this.value).toFixed(2)"/>
+        <span id="gsd-val">0.50</span>
+      </div>
+
+      <button id="detect-btn" disabled onclick="runDetection()">
+        🔍 &nbsp;Detect Urban Assets
+      </button>
+      <div id="status"></div>
+
+      <!-- Legend -->
+      <div class="legend">
+        <p class="section-title" style="margin-top:18px">Asset Legend</p>
+        <div id="legend-items"></div>
+      </div>
+
+      <!-- Summary -->
+      <div class="summary">
+        <p class="section-title" style="margin-top:20px">Detection Summary</p>
+        <div id="summary-panel"><p class="no-results">Upload an image to begin.</p></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── Main panel ── -->
+  <main class="main">
+    <div class="canvas-wrap">
+      <div id="canvas-container">
+        <div id="placeholder">
+          <svg width="80" height="80" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+            <path stroke-linecap="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3 21h18M3.75 3h16.5A.75.75 0 0121 3.75v13.5a.75.75 0 01-.75.75H3.75A.75.75 0 013 17.25V3.75A.75.75 0 013.75 3z"/>
+          </svg>
+          <p>Upload an aerial or satellite image to detect urban assets automatically.</p>
+        </div>
+        <img id="result-img" style="display:none" alt="Detection result"/>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <span class="tool-stat">Total Detections: <strong id="total-count">—</strong></span>
+      <span class="tool-stat">Image Size: <strong id="img-size">—</strong></span>
+      <span class="tool-stat">Model: <strong>YOLOv8-nano + Colour Segmentation</strong></span>
+      <button id="download-btn" onclick="downloadResult()">⬇ Download Result</button>
+    </div>
+  </main>
+</div>
+
+<script>
+// ── Colour palette ────────────────────────────────────────────────────────────
+const PALETTE = {
+  "Building":   "#ff8c00",
+  "Vegetation": "#22c55e",
+  "Park":       "#00c864",
+  "Water Body": "#3b82f6",
+  "Road":       "#9ca3af",
+  "Drain":      "#a855f7",
+  "Vehicle":    "#ef4444",
+  "Parking":    "#f97316",
+  "Waste Dump": "#eab308",
+  "Other":      "#d1d5db",
+  "Person":     "#ec4899",
+};
+
+// ── Build legend ──────────────────────────────────────────────────────────────
+const legendEl = document.getElementById("legend-items");
+Object.entries(PALETTE).forEach(([label, color]) => {
+  legendEl.innerHTML += `
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${color}"></div>
+      <span>${label}</span>
+    </div>`;
+});
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let selectedFile = null;
+let lastResultBlob = null;
+
+// ── File selection ────────────────────────────────────────────────────────────
+function handleFile(file) {
+  if (!file || !file.type.startsWith("image/")) {
+    setStatus("Please select a valid image file.", "err");
+    return;
+  }
+  selectedFile = file;
+  document.getElementById("detect-btn").disabled = false;
+  setStatus(`📎 ${file.name} (${(file.size/1024).toFixed(0)} KB) ready.`, "ok");
+
+  // Preview
+  const reader = new FileReader();
+  reader.onload = e => {
+    showImage(e.target.result);
+  };
+  reader.readAsDataURL(file);
+}
+
+document.getElementById("file-input").addEventListener("change", e => {
+  handleFile(e.target.files[0]);
+});
+
+// Drag & drop
+const dropZone = document.getElementById("drop-zone");
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag"));
+dropZone.addEventListener("drop", e => {
+  e.preventDefault(); dropZone.classList.remove("drag");
+  handleFile(e.dataTransfer.files[0]);
+});
+
+// ── Detection ─────────────────────────────────────────────────────────────────
+async function runDetection() {
+  if (!selectedFile) return;
+
+  const btn = document.getElementById("detect-btn");
+  btn.disabled = true;
+  btn.classList.add("loading");
+  btn.textContent = "⏳  Detecting…";
+  setStatus("Running detection pipeline…", "");
+
+  const formData = new FormData();
+  formData.append("file", selectedFile);
+  const gsd = document.getElementById("gsd").value;
+
+  try {
+    const t0 = Date.now();
+    const res = await fetch(`/detect?gsd_m=${gsd}`, { method: "POST", body: formData });
+    const data = await res.json();
+    const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+
+    if (!res.ok) throw new Error(data.detail || "Server error");
+
+    // Show annotated image
+    showImage("data:image/jpeg;base64," + data.annotated_image);
+    lastResultBlob = data;
+
+    // Update toolbar
+    document.getElementById("total-count").textContent = data.detections.length;
+    document.getElementById("img-size").textContent =
+      `${data.image_size.width} × ${data.image_size.height} px`;
+    document.getElementById("download-btn").style.display = "block";
+
+    // Summary panel
+    renderSummary(data.summary);
+
+    setStatus(`✅ Done in ${elapsed}s — ${data.detections.length} asset(s) found.`, "ok");
+  } catch (err) {
+    setStatus("❌ " + err.message, "err");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("loading");
+    btn.textContent = "🔍   Detect Urban Assets";
+  }
+}
+
+function showImage(src) {
+  document.getElementById("placeholder").style.display = "none";
+  const img = document.getElementById("result-img");
+  img.style.display = "block";
+  img.src = src;
+}
+
+function renderSummary(summary) {
+  const panel = document.getElementById("summary-panel");
+  if (!summary || Object.keys(summary).length === 0) {
+    panel.innerHTML = "<p class='no-results'>No assets detected.</p>";
+    return;
+  }
+  const sorted = Object.entries(summary).sort((a, b) => b[1].count - a[1].count);
+  panel.innerHTML = sorted.map(([label, s]) => {
+    const color = PALETTE[label] || "#94a3b8";
+    const area = s.total_area_m2 > 0
+      ? `~${formatArea(s.total_area_m2)}`
+      : "";
+    return `
+      <div class="summary-card" style="border-left-color:${color}">
+        <div>
+          <div class="lbl" style="color:${color}">${label}</div>
+          <div class="stats">${area}</div>
+        </div>
+        <div class="cnt" style="color:${color}">${s.count}</div>
+      </div>`;
+  }).join("");
+}
+
+function formatArea(m2) {
+  if (m2 >= 10000) return (m2 / 10000).toFixed(2) + " ha";
+  if (m2 >= 1000)  return (m2 / 1000).toFixed(2) + " km²";
+  return m2.toFixed(0) + " m²";
+}
+
+function setStatus(msg, type) {
+  const el = document.getElementById("status");
+  el.textContent = msg;
+  el.className = type;
+}
+
+// ── Download result ───────────────────────────────────────────────────────────
+function downloadResult() {
+  if (!lastResultBlob) return;
+
+  // Build a simple CSV / GeoJSON-like summary
+  const rows = [["Label","Confidence","X1","Y1","X2","Y2","Area_px","Area_m2","Method"]];
+  lastResultBlob.detections.forEach(d => {
+    rows.push([
+      d.label, d.confidence,
+      ...d.bbox,
+      d.area_px, d.area_m2 ?? "", d.method
+    ]);
+  });
+  const csv = rows.map(r => r.join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement("a");
+  a.href = url; a.download = "urban_assets_detection.csv";
+  a.click(); URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
